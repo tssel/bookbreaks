@@ -16,7 +16,6 @@ const siteForm = document.getElementById("site-form");
 const siteInput = document.getElementById("site-input");
 const siteList = document.getElementById("site-list");
 const siteStatus = document.getElementById("site-status");
-let addingSite = false;
 
 const formatTime = (seconds) => {
   const minutes = Math.floor(seconds / 60);
@@ -136,69 +135,33 @@ saveSchedule.addEventListener("click", async () => {
   }
 });
 
-const addBlockedSite = async () => {
-  if (addingSite) return;
+siteForm.addEventListener("submit", async (event) => {
+  event.preventDefault();
   const site = normalizeSite(siteInput.value);
   if (!site) {
     siteStatus.textContent = "Enter a valid website, such as example.com.";
     return;
   }
 
-  addingSite = true;
-  let preparedResponse;
   let permissionGranted;
   try {
-    siteStatus.textContent = "Requesting access to this website...";
-    const permissionRequest = chrome.permissions.request({ origins: sitePermissionPatterns(site) });
-    [preparedResponse, permissionGranted] = await Promise.all([
-      send("prepare-blocked-site", { site }),
-      permissionRequest
-    ]);
+    permissionGranted = await chrome.permissions.request({ origins: sitePermissionPatterns(site) });
   } catch (error) {
     siteStatus.textContent = error.message || "Could not request access to that website.";
-    await send("cancel-pending-blocked-site", { site });
-    addingSite = false;
-    return;
-  }
-  if (preparedResponse?.error) {
-    siteStatus.textContent = preparedResponse.error;
-    addingSite = false;
     return;
   }
   if (!permissionGranted) {
     siteStatus.textContent = "Allow site access so BookBreaks can count your reading time there.";
-    await send("cancel-pending-blocked-site", { site });
-    addingSite = false;
     return;
   }
 
-  const response = await send("complete-blocked-site", { site });
+  const response = await send("add-blocked-site", { site });
   if (response?.sites) renderBlockedSites(response.sites);
   if (response?.error) {
     siteStatus.textContent = response.error;
-  } else if (response?.pending) {
-    siteStatus.textContent = "Finishing the website setup...";
-    setTimeout(async () => {
-      const latestResponse = await send("get-blocked-sites");
-      if (latestResponse?.sites) renderBlockedSites(latestResponse.sites);
-      if (latestResponse?.sites?.includes(site)) siteStatus.textContent = "";
-    }, 300);
   } else {
     siteInput.value = "";
     siteInput.focus();
-  }
-  addingSite = false;
-};
-
-siteForm.addEventListener("submit", (event) => {
-  event.preventDefault();
-  addBlockedSite();
-});
-
-siteInput.addEventListener("keydown", (event) => {
-  if (event.key === "Enter" && !event.isComposing) {
-    event.preventDefault();
-    addBlockedSite();
   }
 });
 

@@ -108,50 +108,6 @@ const getBlockedSites = async () => {
   return Array.isArray(stored.blockedSites) ? stored.blockedSites : [];
 };
 
-let pendingSiteFinalization = null;
-const finalizePendingBlockedSite = (expectedSite) => {
-  if (pendingSiteFinalization) return pendingSiteFinalization;
-  pendingSiteFinalization = (async () => {
-    const stored = await chrome.storage.local.get(["blockedSites", "pendingBlockedSite"]);
-    const site = stored.pendingBlockedSite;
-    const sites = Array.isArray(stored.blockedSites) ? stored.blockedSites : [];
-    if (typeof site !== "string") {
-      if (expectedSite && sites.includes(expectedSite)) return { sites };
-      return { sites, error: "No website is waiting to be added." };
-    }
-    if (expectedSite && site !== expectedSite) {
-      return { sites, error: "No website is waiting to be added." };
-    }
-    if (!await chrome.permissions.contains({ origins: sitePermissionPatterns(site) })) {
-      return { sites, pending: true };
-    }
-    if (sites.includes(site)) {
-      await chrome.storage.local.set({ pendingBlockedSite: null });
-      return { sites };
-    }
-    if (sites.length >= MAX_BLOCKED_SITES) {
-      await chrome.storage.local.set({ pendingBlockedSite: null });
-      return { sites, error: "Your blocked website list is full." };
-    }
-
-    const nextSites = [...sites, site];
-    await syncWebsiteContentScript(nextSites);
-    await injectWebsiteGuardIntoOpenTabs(site);
-    await chrome.storage.local.set({
-      blockedSites: nextSites,
-      pendingBlockedSite: null
-    });
-    return { sites: nextSites };
-  })().finally(() => {
-    pendingSiteFinalization = null;
-  });
-  return pendingSiteFinalization;
-};
-
-chrome.permissions.onAdded.addListener(() => {
-  finalizePendingBlockedSite().catch((error) => console.error("BookBreaks site access:", error));
-});
-
 const clearOldWebsiteBlockingRules = () => {
   if (oldWebsiteBlockingRulesCleared) return Promise.resolve();
   if (!oldWebsiteBlockingRulesPromise) {
@@ -269,9 +225,6 @@ chrome.runtime.onInstalled.addListener(async () => {
   const sites = await getBlockedSites();
   await syncWebsiteContentScript(sites);
   await injectWebsiteGuardIntoAllOpenTabs(sites);
-  await finalizePendingBlockedSite();
-  const updatedSites = await getBlockedSites();
-  await syncWebsiteContentScript(updatedSites);
   await clearOldWebsiteBlockingRules();
   await scheduleNextTransition(state.schedule);
   chrome.alarms.create("reading-timer", { periodInMinutes: 0.5 });
@@ -283,9 +236,6 @@ chrome.runtime.onStartup.addListener(async () => {
   const sites = await getBlockedSites();
   await syncWebsiteContentScript(sites);
   await injectWebsiteGuardIntoAllOpenTabs(sites);
-  await finalizePendingBlockedSite();
-  const updatedSites = await getBlockedSites();
-  await syncWebsiteContentScript(updatedSites);
   await clearOldWebsiteBlockingRules();
   await scheduleNextTransition(state.schedule);
 });
@@ -333,14 +283,6 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     }
 
     if (message.type === "get-blocked-sites") {
-      const stored = await chrome.storage.local.get("pendingBlockedSite");
-      if (typeof stored.pendingBlockedSite === "string") {
-        if (await chrome.permissions.contains({ origins: sitePermissionPatterns(stored.pendingBlockedSite) })) {
-          await finalizePendingBlockedSite(stored.pendingBlockedSite);
-        } else {
-          await chrome.storage.local.set({ pendingBlockedSite: null });
-        }
-      }
       sendResponse({ sites: await getBlockedSites() });
       return;
     }
@@ -366,7 +308,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       return;
     }
 
-    if (message.type === "prepare-blocked-site") {
+    if (message.type === "add-blocked-site") {
       const site = normalizeBlockedSite(message.site);
       if (!site) {
         sendResponse({ error: "Enter a valid website, such as example.com." });
@@ -382,26 +324,16 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         sendResponse({ sites, error: "Your blocked website list is full." });
         return;
       }
-      await chrome.storage.local.set({ pendingBlockedSite: site });
-      if (await chrome.permissions.contains({ origins: sitePermissionPatterns(site) })) {
-        sendResponse(await finalizePendingBlockedSite(site));
+      if (!await chrome.permissions.contains({ origins: sitePermissionPatterns(site) })) {
+        sendResponse({ error: "Allow BookBreaks access to this website before adding it." });
         return;
       }
-      sendResponse({ prepared: true, sites });
-      return;
-    }
 
-    if (message.type === "complete-blocked-site") {
-      sendResponse(await finalizePendingBlockedSite(normalizeBlockedSite(message.site)));
-      return;
-    }
-
-    if (message.type === "cancel-pending-blocked-site") {
-      const stored = await chrome.storage.local.get("pendingBlockedSite");
-      if (stored.pendingBlockedSite === normalizeBlockedSite(message.site)) {
-        await chrome.storage.local.set({ pendingBlockedSite: null });
-      }
-      sendResponse({ ok: true });
+      const nextSites = [...sites, site];
+      await syncWebsiteContentScript(nextSites);
+      await injectWebsiteGuardIntoOpenTabs(site);
+      await chrome.storage.local.set({ blockedSites: nextSites });
+      sendResponse({ sites: nextSites });
       return;
     }
 
