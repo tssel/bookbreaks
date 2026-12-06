@@ -39,3 +39,4 @@ concepts
 theory
 case study
 book summary
+blueprint

@@ -57,6 +57,22 @@
         <strong id="earned">0:00</strong>
       </section>
       <p class="status" id="status">Video pages stay restricted until you earn time.</p>
+
+      <section class="sites card" aria-labelledby="sites-heading">
+        <div class="site-heading">
+          <strong id="sites-heading">Blocked websites</strong>
+          <span>Reading time unlocks these sites while blocking is active.</span>
+        </div>
+        <form class="site-form" id="site-form">
+          <label for="site-input">Website</label>
+          <div class="site-input-row">
+            <input id="site-input" type="text" placeholder="example.com" autocomplete="url" required>
+            <button class="secondary" type="submit">Add</button>
+          </div>
+        </form>
+        <p class="site-status" id="site-status" role="status" aria-live="polite"></p>
+        <ul class="site-list" id="site-list"></ul>
+      </section>
     </main>
     <script src="popup.js"></script>
   </body>

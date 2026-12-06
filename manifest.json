@@ -3,8 +3,9 @@
   "name": "BookBreaks",
   "version": "1.0.0",
   "description": "Earn YouTube watch time by reading first.",
-  "permissions": ["storage", "alarms", "tabs"],
+  "permissions": ["storage", "alarms", "tabs", "declarativeNetRequest", "scripting"],
   "host_permissions": ["https://www.youtube.com/*", "https://m.youtube.com/*"],
+  "optional_host_permissions": ["http://*/*", "https://*/*"],
   "action": {
     "default_title": "BookBreaks",
     "default_popup": "popup.html"
