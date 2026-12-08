@@ -93,6 +93,31 @@
   `;
   document.documentElement.append(style, overlay);
 
+  const isBlocking = () => overlay.style.display === "flex";
+
+  const stopPlayback = () => {
+    if (document.fullscreenElement) {
+      document.exitFullscreen().catch(() => {});
+    }
+    document.querySelectorAll("video, audio").forEach((media) => {
+      if (!media.paused) media.pause();
+    });
+  };
+
+  new MutationObserver(() => {
+    if (isBlocking()) stopPlayback();
+  }).observe(overlay, { attributes: true, attributeFilter: ["style"] });
+
+  document.addEventListener("play", (event) => {
+    if (isBlocking() && event.target instanceof HTMLMediaElement) {
+      event.target.pause();
+    }
+  }, true);
+
+  setInterval(() => {
+    if (isBlocking()) stopPlayback();
+  }, 250);
+
   const showBlocked = () => {
     document.getElementById("read-before-youtube-heading").textContent = "Read before this video";
     document.getElementById("read-before-youtube-message").textContent =
